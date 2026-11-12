@@ -5,7 +5,7 @@ sidebar_position: 5
 
 :::info
 
-Cette page est en construction, n'hésitez pas à envoyer des retours à theo.barrios@univ-reims.fr
+Cette page est en construction, n'hésitez pas à envoyer des retours à support@mesonet.fr
 
 :::
 
