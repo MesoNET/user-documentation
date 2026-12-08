@@ -15,3 +15,4 @@ Accessible via une interface web ou une API, la plateforme permet de gérer des 
 * [Créer et accéder à sa VM](/code_form/nova/creer_vm)
 * [Gérer sa VM](/code_form/nova/gerer_vm)
 * [Ressources](/code_form/nova/ressources)
+* [Conditions générales d'utilisation (CGU)](/code_form/nova/cgu)

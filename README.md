@@ -22,3 +22,11 @@ L'adresse de la documentation est celle-ci : https://www.mesonet.fr/documentatio
 - on installe docusaurus : `cd mesodoc && yarn install` ou `cd mesodoc && npm install`
 - On édite ce que l'on souhaite
 - On construit le site et lance un serveur web localement pour le prévisualiser : `yarn serve` ou `npm run start`
+
+### Génération des documents PDF
+
+Les documents PDF publiés sur le site sont générés à partir de sources Markdown versionnées dans `/pdf-src`.
+
+- Source des CGU Nova-Cloud : `pdf-src/cgu-nova-cloud.md`
+- Génération : `./pdf-src/generate-cgu-nova-cloud.sh` (nécessite `npm install` et Chromium)
+- PDF publié : `static/cgu/nova-cloud-cgu.pdf`
