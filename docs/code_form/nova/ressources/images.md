@@ -31,7 +31,6 @@ openstack image list --public
 | 74147e8f-bc38-4135-8a9e-628f92a6cb15 | ubuntu-22.04-jammy-x86_64                    | active |
 | c76f8140-6d7b-4078-b19d-d385d8c3be05 | ubuntu-22.04-jammy-x86_64-nvidia-gpu-drivers | active |
 | c3a4c629-4654-4258-87b0-72215608016d | ubuntu-22.04-jammy-x86_64-nvidia-gpu-drivers | active |
-| cbad2dd7-4d4f-4561-a3e9-4b27ba4c4ef4 | ubuntu-24.04-noble-h100-drivers              | active |
 | 67b9652e-a0d1-4b05-9782-aea086b66b01 | ubuntu-24.04-noble-x86_64                    | active |
 | 12702ee5-2340-42de-becb-26f53cb0bd7a | ubuntu-24.04-noble-x86_64-nvidia-gpu-drivers | active |
 +--------------------------------------+----------------------------------------------+--------+
@@ -50,3 +49,12 @@ openstack image create \
 :::note
 Pour être démarrée directement, celle-ci doit-être *cloud-ready* (avec cloud-init).
 :::
+
+## Images GPU et vGPU
+
+Les gabarits GPU nécessitent une image contenant les drivers NVIDIA adaptés (voir [Lancer une VM avec un GPU ou un vGPU](/code_form/nova/creer_vm/gpu)) :
+
+- **GPU complet (passthrough, gabarits `*-h100p`)** : `ubuntu-24.04-noble-x86_64-nvidia-gpu-drivers`, `debian-12-generic-amd64-nvidia-gpu-drivers`, `ubuntu-22.04-jammy-x86_64-nvidia-gpu-drivers` ;
+- **vGPU (gabarits `*-h100xl-*`)** : `ubuntu-24.04-noble-x86_64-nvidia-vgpu` (recommandée) ou `debian-13-generic-amd64-nvidia-vgpu` (expérimentale, non supportée par NVIDIA).
+
+Les images vGPU ne sont pas publiques : elles sont partagées avec les projets ayant accès aux vGPU. Elles contiennent le driver vGPU invité et la configuration du serveur de licences NVIDIA de la plateforme.
