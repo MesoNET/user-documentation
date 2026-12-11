@@ -28,6 +28,8 @@ Matériellement, la plateforme se compose d'une partie serveurs hôtes Openstack
 - **3 serveurs GPU** comportant chacun **4 GPU NVIDIA H100**
 pour un total de : **5184 cœurs**, **40,5 To de mémoire**, **12 GPU NVIDIA H100**.
 
+Les GPU sont proposés soit en **GPU complet** (passthrough), soit en **vGPU** : un serveur équipé de 4 H100 SXM5 de 94 Go est découpé en vGPU de 94, 47, 23 ou 11 Go de mémoire vidéo (voir [Lancer une VM avec un GPU ou un vGPU](/code_form/nova/creer_vm/gpu)).
+
 Les serveurs hôtes sont complétés par un stockage Ceph (pour les disques des VMs, les images d'OS) :
 - **6 nœuds de stockage avec disques NVMe**    
 

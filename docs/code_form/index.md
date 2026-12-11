@@ -25,6 +25,6 @@ Les machines du groupe Code/Formation sont des machines à CPU ou GPU utiles à 
 
 ## Machines Cloud
 
-[**Nova-cloud**](./nova/description.md), machine de cloud computing CPU/GPU
+[**Nova-cloud**](./nova/description.md), machine de cloud computing CPU/GPU/vGPU
 
 
