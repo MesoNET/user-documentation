@@ -19,7 +19,16 @@ L'accès aux GPU n'est pas accordé par défaut : il faut **demander la ressourc
 
 Une fois la ressource attribuée à votre projet, les gabarits `mesonet-*-h100p` deviennent visibles dans la liste des gabarits (`openstack flavor list`) et utilisables. Tant que la ressource n'est pas accordée, ces gabarits ne sont simplement pas visibles.
 
-Pour les **vGPU**, une ressource est disponible par profil : demandez celle qui correspond au profil souhaité (par exemple « vGPU 11c » pour un vGPU de 11 Go) en indiquant la quantité voulue. Le [tableau des profils](#les-profils-vgpu-disponibles) donne la correspondance entre la ressource du portail, le profil NVIDIA et le gabarit OpenStack. Les gabarits `mesonet-*-h100xl-*` et les images `*-nvidia-vgpu`, qui ne sont pas publics, sont alors activés pour votre projet.
+Pour les **vGPU**, une ressource est disponible par profil : demandez celle qui correspond au profil souhaité (par exemple « vGPU 11c » pour un vGPU de 11 Go) en indiquant la quantité voulue. Le [tableau des profils](#les-profils-vgpu-disponibles) donne la correspondance entre la ressource du portail, le profil NVIDIA et le gabarit OpenStack. Les gabarits des profils attribués et les images `*-nvidia-vgpu`, qui ne sont pas publics, sont alors activés pour votre projet.
+
+:::warning VM classiques et vGPU : deux projets distincts
+Les VM classiques et les VM vGPU ne sont pas mélangées dans un même projet MesoNET. Si vous avez besoin des deux, demandez **deux projets distincts** sur le [portail](https://acces.mesonet.fr) :
+
+- un **projet standard**, sans ressource vGPU, pour vos VM classiques ;
+- un **projet vGPU dédié**, réservé à vos VM vGPU.
+
+Cette séparation garantit le nombre de vGPU attribués : dans un projet vGPU dédié, seuls les gabarits des profils demandés sont accessibles et le quota de VM est plafonné par le nombre de vGPU attribués. Par exemple, un projet avec 2 vGPU `11c` peut lancer au maximum 2 VM utilisant les gabarits `mesonet-genX*-h100xl-11c`.
+:::
 
 ## GPU complet ou vGPU ?
 

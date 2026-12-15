@@ -55,7 +55,7 @@ Pour en connaître la liste, utilisez la commande `openstack flavor list`.
 
 ### Gabarits GPU
 
-Les gabarits GPU sont privés : ils n'apparaissent dans `openstack flavor list` qu'une fois la ressource GPU attribuée au projet (voir [Lancer une VM avec un GPU ou un vGPU](/code_form/nova/creer_vm/gpu)).
+Les gabarits GPU sont privés : ils n'apparaissent dans `openstack flavor list` qu'une fois la ressource GPU attribuée au projet (voir [Lancer une VM avec un GPU ou un vGPU](/code_form/nova/creer_vm/gpu)). Un projet vGPU dédié ne reçoit que les gabarits des profils vGPU attribués, pas les gabarits classiques ; les VM classiques et vGPU nécessitent deux projets distincts.
 
 - `mesonet-<type>X<N>-h100p` : **GPU H100 complet** (passthrough), avec `type` = `cpu` (1 Go/vCPU), `gen` (4 Go/vCPU) ou `mem` (7 Go/vCPU) ;
 - `mesonet-genX<N>-h100xl-{94,47,23,11}c` : **vGPU NVIDIA H100** (SR-IOV), environ 2 Go de RAM par vCPU et 94, 47, 23 ou 11 Go de mémoire vidéo selon le profil. Chaque profil correspond à une ressource du portail MesoNET : `vGPU 94c`, `vGPU 47c`, `vGPU 23c` ou `vGPU 11c`.
