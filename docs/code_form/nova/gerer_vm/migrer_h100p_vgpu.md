@@ -97,6 +97,8 @@ Remplacez le gabarit et l'image selon vos besoins. L'image `debian-13-generic-am
 
 ### Volume de données dans le même projet
 
+Cette méthode ne concerne que les **volumes de données supplémentaires** créés séparément (par exemple avec `openstack volume create` puis attachés à la VM). Le disque système de l'ancienne VM — éphémère ou créé depuis l'image — n'est pas réutilisable comme disque de démarrage de la VM vGPU : il contient le driver passthrough. Si vous n'avez pas de volume de données distinct, utilisez la copie par le réseau ou l'instantané importé comme volume secondaire ci-dessous.
+
 Rattachez le volume détaché à la nouvelle VM :
 
 ``` bash
