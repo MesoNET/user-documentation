@@ -123,7 +123,39 @@ rsync -avz --progress -e ssh utilisateur@<ancienne-ip-flottante>:/chemin/donnees
 rsync -avz --progress -e ssh /sauvegarde/donnees/ utilisateur@<nouvelle-ip-flottante>:/chemin/donnees/
 ```
 
-Pour un disque de données volumineux ou si vous préférez passer par une image, vous pouvez aussi télécharger un instantané et l'importer dans le nouveau projet (voir [Instantané de VM](/code_form/nova/gerer_vm/snapshot#migrer-vers-un-autre-projet)), puis l'utiliser comme volume de données secondaire. Ne démarrez pas cet instantané comme disque système de la VM vGPU.
+### Utiliser l'instantané de l'ancienne VM comme volume secondaire
+
+L'instantané créé à l'étape 2 est une image disque : il ne s'attache pas directement à une VM. Il faut d'abord créer un volume à partir de cette image, puis rattacher ce volume à la nouvelle VM.
+
+Si la nouvelle VM est dans le même projet :
+
+``` bash
+openstack image list
+openstack volume create --image <id-instantane> --size <taille> disque-ancienne-vm
+openstack server add volume ma-vm-vgpu disque-ancienne-vm
+```
+
+Si la nouvelle VM est dans un autre projet, téléchargez l'instantané puis importez-le dans le nouveau projet (voir [Instantané de VM](/code_form/nova/gerer_vm/snapshot#migrer-vers-un-autre-projet)) :
+
+``` bash
+# dans l'ancien projet
+openstack image save --file ancienne-vm.qcow2 <id-instantane>
+# dans le nouveau projet
+openstack image create --private --disk-format qcow2 --container-format bare --file ancienne-vm.qcow2 ancienne-vm
+openstack volume create --image ancienne-vm --size <taille> disque-ancienne-vm
+openstack server add volume ma-vm-vgpu disque-ancienne-vm
+```
+
+La taille du volume doit être au moins celle de l'image. Dans la nouvelle VM, identifiez le disque et montez-le (de préférence en lecture seule d'abord) pour copier les données :
+
+``` bash
+lsblk
+sudo mount -o ro /dev/vdb1 /mnt/ancienne-vm
+# copier les données...
+sudo umount /mnt/ancienne-vm
+```
+
+Adaptez le périphérique (`/dev/vdb1`, `/dev/vdc1`, etc.) et le système de fichiers (LVM, etc.) à votre disque. L'instantané contient l'ancien système et le driver passthrough : utilisez-le uniquement comme volume de données, jamais comme disque de démarrage de la VM vGPU. Pensez à supprimer le volume temporaire et l'image importée une fois la migration terminée.
 
 ## 5. Basculer l'accès
 
