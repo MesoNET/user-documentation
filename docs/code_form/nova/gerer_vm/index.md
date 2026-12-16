@@ -20,6 +20,9 @@ openstack server image create <instance> --name myInstanceSnapshot
 Assurez-vous d'abord que l'instance soit bien arrêtée, sinon les données ne sont pas assurées d'être vidées sur le disque.
 :::
 
+### Migrer une VM GPU h100p vers un vGPU
+Si vous avez une VM avec un GPU H100 complet (gabarit `mesonet-*-h100p`), elle doit être migrée vers un vGPU : voir [Migrer d'un GPU H100 passthrough vers un vGPU](/code_form/nova/gerer_vm/migrer_h100p_vgpu).
+
 
 ### Stopper/supprimer une instance
 Stoppez une instance qui n'a pas besoin de fonctionner en continue.

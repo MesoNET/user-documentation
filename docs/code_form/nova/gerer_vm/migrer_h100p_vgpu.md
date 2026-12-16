@@ -1,0 +1,165 @@
+---
+title: "Migrer d'un GPU H100 passthrough vers un vGPU"
+sidebar_position: 2
+---
+
+Les VM lancées avec un gabarit `mesonet-*-h100p` utilisent un **GPU H100 complet en passthrough**. Cette offre est temporaire : l'offre GPU cible sur Nova est le **vGPU** (`mesonet-genX*-h100xl-*`). Une VM `h100p` ne peut pas être convertie sur place : le gabarit, l'image (le driver NVIDIA invité est différent) et éventuellement le projet changent.
+
+La migration se fait donc en créant une nouvelle VM vGPU, en migrant les données, puis en basculant l'accès et en supprimant l'ancienne VM.
+
+:::warning À ne pas faire
+- Ne pas redimensionner (`openstack server resize`) une VM `h100p` vers un gabarit `h100xl` : le driver passthrough installé dans l'image ne fonctionne pas avec un vGPU.
+- Ne pas démarrer un instantané d'une VM `h100p` avec un gabarit vGPU : l'instantané contient le driver passthrough. La nouvelle VM doit démarrer sur une image `*-nvidia-vgpu`.
+- Ne pas utiliser une image `*-nvidia-gpu-drivers` avec un gabarit vGPU.
+:::
+
+## 1. Choisir le profil vGPU et le projet
+
+### Choisir le profil vGPU
+
+Un `h100p` correspond à un H100 complet de 94 Go. Le profil vGPU le plus proche est `94c` : même mémoire vidéo (94 Go) et un seul vGPU par GPU physique. Les profils `47c`, `23c` et `11c` offrent moins de mémoire vidéo et partagent le moteur de calcul avec les autres vGPU du même GPU physique.
+
+| Profil | Mémoire vidéo | vGPU par GPU physique | Gabarit OpenStack | Ressource portail |
+|--------|---------------|-----------------------|-------------------|-------------------|
+| `94c` | 94 Go | 1 | `mesonet-genX<N>-h100xl-94c` | `vGPU 94c` |
+| `47c` | 47 Go | 2 | `mesonet-genX<N>-h100xl-47c` | `vGPU 47c` |
+| `23c` | 23 Go | 4 | `mesonet-genX<N>-h100xl-23c` | `vGPU 23c` |
+| `11c` | 11 Go | 8 | `mesonet-genX<N>-h100xl-11c` | `vGPU 11c` |
+
+`N` vaut 1, 2, 4, 8, 16 ou 32 vCPU. Les gabarits vGPU sont uniquement de type `gen`, avec environ **2 Go de RAM par vCPU**. À nombre de vCPU égal, une VM vGPU a donc environ deux fois moins de RAM qu'une VM `mesonet-genX<N>-h100p` (4 Go/vCPU), et les types `cpu` (1 Go/vCPU) et `mem` (7 Go/vCPU) n'ont pas d'équivalent vGPU. Adaptez `N` en conséquence : par exemple, `mesonet-genX4-h100p` (4 vCPU, 16 Go de RAM) correspond en mémoire à `mesonet-genX8-h100xl-23c` (8 vCPU, environ 16 Go de RAM).
+
+### Choisir le projet
+
+L'accès vGPU se demande sur le [portail](https://acces.mesonet.fr) avec la ressource **« Nova-Cloud vGPU &lt;profil&gt; »** (par exemple « vGPU 23c ») et la quantité souhaitée. Une fois l'attribution prise en compte, les gabarits du profil et les images `*-nvidia-vgpu` deviennent accessibles dans le projet.
+
+Un projet vGPU est **dédié aux VM vGPU** : les gabarits classiques et les gabarits `h100p` n'y sont plus accessibles. Deux cas :
+
+- **Votre projet `h100p` contient aussi des VM classiques** : demandez un **nouveau projet vGPU dédié** (voir [VM classiques et vGPU : deux projets distincts](/code_form/nova/creer_vm/gpu#demander-laccès-aux-gpu)).
+- **Vous voulez migrer sans coupure** : le plus simple est également un **nouveau projet vGPU dédié**, qui permet de garder l'ancienne VM `h100p` allumée pendant la préparation de la nouvelle. En effet, dans un projet vGPU dédié, le quota de VM est plafonné au nombre de vGPU attribués : une VM `h100p` existante dans le même projet consomme ce quota et peut empêcher la création de la VM vGPU.
+- **Votre projet ne contient que des VM GPU et vous acceptez une coupure** : vous pouvez demander la ressource vGPU sur ce projet, après avoir sauvegardé puis supprimé l'ancienne VM `h100p`.
+
+## 2. Préparer l'ancienne VM
+
+Relevez les informations de l'ancienne VM (image, gabarit, clé SSH, groupes de sécurité, volumes, IP flottante, nom DNS) :
+
+``` bash
+openstack server show <ancienne-vm>
+openstack volume list
+openstack floating ip list
+openstack security group list
+```
+
+Arrêtez les services puis la VM pour que les données soient cohérentes sur le disque :
+
+``` bash
+openstack server stop <ancienne-vm>
+```
+
+Faites une sauvegarde de l'ancienne VM pour pouvoir revenir en arrière :
+
+``` bash
+openstack server image create <ancienne-vm> --name backup-h100p-<date>
+```
+
+:::warning
+Cet instantané sert uniquement de sauvegarde de l'ancienne VM `h100p` : il ne doit pas être démarré avec un gabarit vGPU.
+:::
+
+Si vos données sont sur un **volume de données distinct** du disque système et que la nouvelle VM est dans le même projet, détachez-le de l'ancienne VM :
+
+``` bash
+openstack server remove volume <ancienne-vm> <volume>
+```
+
+## 3. Créer la nouvelle VM vGPU
+
+Dans le projet vGPU, recréez si besoin votre clé SSH et vos règles de groupe de sécurité (ils sont propres à chaque projet) :
+
+``` bash
+openstack keypair create --public-key ~/.ssh/id_rsa.pub my-key
+```
+
+Lancez la nouvelle VM avec l'image vGPU **recommandée** et un gabarit du profil choisi :
+
+``` bash
+openstack server create \
+    --image ubuntu-24.04-noble-x86_64-nvidia-vgpu \
+    --flavor mesonet-genX4-h100xl-23c \
+    --network default-net \
+    --security-group default \
+    --key-name my-key \
+    ma-vm-vgpu
+```
+
+Remplacez le gabarit et l'image selon vos besoins. L'image `debian-13-generic-amd64-nvidia-vgpu` existe aussi, mais elle est expérimentale (Debian 13 n'est pas supporté comme invité par NVIDIA vGPU). Utilisez toujours le réseau `default-net` et, si plusieurs images portent le même nom, précisez l'ID avec `--image <IMAGE_ID>`.
+
+## 4. Migrer les données
+
+### Volume de données dans le même projet
+
+Rattachez le volume détaché à la nouvelle VM :
+
+``` bash
+openstack server add volume ma-vm-vgpu <volume>
+```
+
+Montez-le dans la nouvelle VM et vérifiez que les données sont complètes.
+
+### Copie par le réseau (recommandée entre projets)
+
+Si la nouvelle VM est dans un autre projet, copiez les données par SSH/rsync via les IP flottantes. Si la nouvelle VM n'a pas encore d'IP flottante, allouez-en une temporaire dans le nouveau projet :
+
+``` bash
+openstack floating ip create dmz
+openstack server add floating ip ma-vm-vgpu <ip-flottante-temporaire>
+```
+
+Copiez ensuite les données depuis l'ancienne VM vers la nouvelle (par exemple depuis votre poste de travail) :
+
+``` bash
+rsync -avz --progress -e ssh utilisateur@<ancienne-ip-flottante>:/chemin/donnees/ /sauvegarde/donnees/
+rsync -avz --progress -e ssh /sauvegarde/donnees/ utilisateur@<nouvelle-ip-flottante>:/chemin/donnees/
+```
+
+Pour un disque de données volumineux ou si vous préférez passer par une image, vous pouvez aussi télécharger un instantané et l'importer dans le nouveau projet (voir [Instantané de VM](/code_form/nova/gerer_vm/snapshot#migrer-vers-un-autre-projet)), puis l'utiliser comme volume de données secondaire. Ne démarrez pas cet instantané comme disque système de la VM vGPU.
+
+## 5. Basculer l'accès
+
+### Même projet
+
+Dissociez l'IP flottante de l'ancienne VM et associez-la à la nouvelle. La déclaration DNS de l'IP flottante est conservée :
+
+``` bash
+openstack server remove floating ip <ancienne-vm> <ip-flottante>
+openstack server add floating ip ma-vm-vgpu <ip-flottante>
+```
+
+### Nouveau projet
+
+Une IP flottante ne peut pas être déplacée entre projets. Allouez-en une nouvelle dans le projet vGPU, sur le réseau **dmz** :
+
+``` bash
+openstack floating ip create --dns-name <nomDNS> --dns-domain nova.u-ga.fr. dmz
+openstack server add floating ip ma-vm-vgpu <nouvelle-ip-flottante>
+```
+
+Si vous voulez réutiliser le même nom DNS, dissociez puis libérez d'abord l'ancienne IP flottante (sa libération supprime sa déclaration DNS), puis allouez la nouvelle avec le même `--dns-name`. Prévoyez un court délai de propagation DNS.
+
+## 6. Vérifier puis nettoyer
+
+Connectez-vous à la nouvelle VM et vérifiez que le vGPU est bien présent :
+
+``` bash
+ssh utilisateur@<ip-flottante>
+nvidia-smi
+```
+
+Le nom affiché doit correspondre au profil réservé (par exemple `NVIDIA H100XL-23C`) et la mémoire à celle du profil. Testez ensuite votre charge de travail.
+
+Une fois la migration validée :
+
+1. supprimez l'ancienne VM `h100p` et ses volumes ou instantanés devenus inutiles ;
+2. libérez l'ancienne IP flottante si elle est dans l'ancien projet ;
+3. libérez la ressource **Nova-Cloud GPU H100** (passthrough) et, si besoin, supprimez l'ancien projet sur le [portail](https://acces.mesonet.fr).
+
+Tant que l'ancienne VM n'est pas supprimée, elle reste un point de retour arrière : en cas de problème, vous pouvez la redémarrer et lui réassocier l'IP flottante.
