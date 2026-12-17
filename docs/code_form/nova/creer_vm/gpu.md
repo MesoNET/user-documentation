@@ -13,6 +13,10 @@ Pour créer une VM avec un GPU ou un vGPU, il faut :
 - une **image** adaptée, avec les drivers NVIDIA installés,
 - un **gabarit** de la gamme `mesonet-*-h100p` (GPU complet) ou `mesonet-*-h100xl-*` (vGPU).
 
+:::warning Migration vers vGPU
+L'offre GPU complet (passthrough) est temporaire. Si vous avez déjà une VM `h100p`, suivez la page [Migrer d'un GPU H100 passthrough vers un vGPU](/code_form/nova/gerer_vm/migrer_h100p_vgpu).
+:::
+
 ## Demander l'accès aux GPU
 
 L'accès aux GPU n'est pas accordé par défaut : il faut **demander la ressource « Nova-Cloud GPU H100 »** dans votre projet sur le [portail](https://acces.mesonet.fr).
@@ -144,7 +148,7 @@ openstack server create \
 ```
 
 :::note
-Utilisez **toujours** le réseau [**default-net**](/code_form/nova/ressources/reseau#réseau-privé) pour lancer vos instances !
+Utilisez **toujours** le réseau [**default-net**](/code_form/nova/ressources/reseau#réseau-privé) pour lancer vos instances ! N'utilisez pas le réseau `nvidia-licence-dls` : il est réservé au port de licence NVIDIA (DLS) et partagé entre projets.
 :::
 
 ## Vérifier le GPU
