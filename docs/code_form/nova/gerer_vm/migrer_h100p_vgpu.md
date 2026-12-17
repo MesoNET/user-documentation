@@ -124,7 +124,7 @@ Montez-le dans la nouvelle VM et vérifiez que les données sont complètes.
 
 ### Volume de données dans un autre projet (transfert de volume)
 
-Si la nouvelle VM est dans un autre projet du même cloud, transférez le volume plutôt que de le recréer : dans l'ancien projet, créez une demande de transfert sur le volume détaché, puis acceptez-la dans le nouveau projet avec l'identifiant et la clé renvoyés :
+Si la nouvelle VM est dans un autre projet, transférez le volume plutôt que de le recréer : dans l'ancien projet, créez une demande de transfert sur le volume détaché, puis acceptez-la dans le nouveau projet avec l'identifiant et la clé renvoyés :
 
 ``` bash
 # dans l'ancien projet
@@ -164,7 +164,7 @@ openstack volume create --image <id-instantane> --size <taille> disque-ancienne-
 openstack server add volume ma-vm-vgpu disque-ancienne-vm
 ```
 
-Si la nouvelle VM est dans un autre projet du même cloud, créez le volume dans l'ancien projet puis transférez-le vers le nouveau projet. C'est plus rapide que d'exporter et réimporter l'image (aucun téléchargement du disque) :
+Si la nouvelle VM est dans un autre projet, créez le volume dans l'ancien projet puis transférez-le vers le nouveau projet. C'est plus rapide que d'exporter et réimporter l'image (aucun téléchargement du disque) :
 
 ``` bash
 # dans l'ancien projet
@@ -172,17 +172,6 @@ openstack volume create --image <id-instantane> --size <taille> disque-ancienne-
 openstack volume transfer request create disque-ancienne-vm
 # dans le nouveau projet
 openstack volume transfer request accept <transfer-id> <auth-key>
-openstack server add volume ma-vm-vgpu disque-ancienne-vm
-```
-
-Si le transfert n'est pas possible (par exemple si les projets ne sont pas dans le même cloud), téléchargez l'instantané puis importez-le dans le nouveau projet (voir [Instantané de VM](/code_form/nova/gerer_vm/snapshot#migrer-vers-un-autre-projet)) :
-
-``` bash
-# dans l'ancien projet
-openstack image save --file ancienne-vm.qcow2 <id-instantane>
-# dans le nouveau projet
-openstack image create --private --disk-format qcow2 --container-format bare --file ancienne-vm.qcow2 ancienne-vm
-openstack volume create --image ancienne-vm --size <taille> disque-ancienne-vm
 openstack server add volume ma-vm-vgpu disque-ancienne-vm
 ```
 
@@ -195,7 +184,7 @@ sudo mount -o ro /dev/vdb1 /mnt/ancienne-vm
 sudo umount /mnt/ancienne-vm
 ```
 
-Sur une image Ubuntu standard, le volume apparaît en `/dev/vdb` avec la partition racine en `/dev/vdb1`. Adaptez le périphérique (`/dev/vdb1`, `/dev/vdc1`, etc.) et le système de fichiers (LVM, etc.) à votre disque. L'instantané contient l'ancien système et le driver passthrough (par exemple `nvidia-620.70.10` dans `/usr/src`) : utilisez-le uniquement comme volume de données, jamais comme disque de démarrage de la VM vGPU. Pensez à supprimer le volume temporaire (et l'image importée le cas échéant) une fois la migration terminée.
+Sur une image Ubuntu standard, le volume apparaît en `/dev/vdb` avec la partition racine en `/dev/vdb1`. Adaptez le périphérique (`/dev/vdb1`, `/dev/vdc1`, etc.) et le système de fichiers (LVM, etc.) à votre disque. L'instantané contient l'ancien système et le driver passthrough (par exemple `nvidia-620.70.10` dans `/usr/src`) : utilisez-le uniquement comme volume de données, jamais comme disque de démarrage de la VM vGPU. Pensez à supprimer le volume temporaire une fois la migration terminée.
 
 ## 5. Basculer l'accès
 
