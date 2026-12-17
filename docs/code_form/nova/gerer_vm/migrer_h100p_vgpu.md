@@ -11,6 +11,7 @@ La migration se fait donc en créant une nouvelle VM vGPU, en migrant les donné
 - Ne pas redimensionner (`openstack server resize`) une VM `h100p` vers un gabarit `h100xl` : le driver passthrough installé dans l'image ne fonctionne pas avec un vGPU.
 - Ne pas démarrer un instantané d'une VM `h100p` avec un gabarit vGPU : l'instantané contient le driver passthrough. La nouvelle VM doit démarrer sur une image `*-nvidia-vgpu`.
 - Ne pas utiliser une image `*-nvidia-gpu-drivers` avec un gabarit vGPU.
+- Ne pas prendre d'instantané d'une VM GPU allumée : sur une VM `h100p` ou vGPU, `openstack server image create` retire le GPU de la VM (il n'est plus visible par `nvidia-smi` jusqu'au redémarrage) et l'instantané peut échouer. Arrêtez la VM avant de créer l'instantané.
 :::
 
 ## 1. Choisir le profil vGPU et le projet
@@ -32,11 +33,15 @@ Un `h100p` correspond à un H100 complet de 94 Go. Le profil vGPU le plus proche
 
 L'accès vGPU se demande sur le [portail](https://acces.mesonet.fr) avec la ressource **« Nova-Cloud vGPU &lt;profil&gt; »** (par exemple « vGPU 23c ») et la quantité souhaitée. Une fois l'attribution prise en compte, les gabarits du profil et les images `*-nvidia-vgpu` deviennent accessibles dans le projet.
 
-Un projet vGPU est **dédié aux VM vGPU** : les gabarits classiques et les gabarits `h100p` n'y sont plus accessibles. Deux cas :
+Un projet vGPU est **dédié aux VM vGPU** : les gabarits classiques et les gabarits `h100p` n'y sont plus accessibles. Trois cas :
 
 - **Votre projet `h100p` contient aussi des VM classiques** : demandez un **nouveau projet vGPU dédié** (voir [VM classiques et vGPU : deux projets distincts](/code_form/nova/creer_vm/gpu#demander-laccès-aux-gpu)).
 - **Vous voulez migrer sans coupure** : le plus simple est également un **nouveau projet vGPU dédié**, qui permet de garder l'ancienne VM `h100p` allumée pendant la préparation de la nouvelle. En effet, dans un projet vGPU dédié, le quota de VM est plafonné au nombre de vGPU attribués : une VM `h100p` existante dans le même projet consomme ce quota et peut empêcher la création de la VM vGPU.
 - **Votre projet ne contient que des VM GPU et vous acceptez une coupure** : vous pouvez demander la ressource vGPU sur ce projet, après avoir sauvegardé puis supprimé l'ancienne VM `h100p`.
+
+:::note Projets historiques en mode mixte
+Certains projets historiques restent temporairement en mode mixte pendant leur migration : les gabarits `h100p` et vGPU y coexistent, et le quota de VM n'est pas plafonné par le nombre de vGPU. Le principe reste de séparer à terme les VM classiques et les VM vGPU dans deux projets distincts.
+:::
 
 ## 2. Préparer l'ancienne VM
 
@@ -49,7 +54,7 @@ openstack floating ip list
 openstack security group list
 ```
 
-Arrêtez les services puis la VM pour que les données soient cohérentes sur le disque :
+Arrêtez les services puis la VM pour que les données soient cohérentes sur le disque. L'arrêt est **obligatoire** avant l'instantané (voir l'avertissement en début de page) :
 
 ``` bash
 openstack server stop <ancienne-vm>
@@ -58,8 +63,14 @@ openstack server stop <ancienne-vm>
 Faites une sauvegarde de l'ancienne VM pour pouvoir revenir en arrière :
 
 ``` bash
-openstack server image create <ancienne-vm> --name backup-h100p-<date>
+openstack server image create --name backup-h100p-<date> <ancienne-vm>
 ```
+
+L'instantané d'une VM GPU prend du temps : comptez environ **40 minutes pour un disque de 50 Go** lors de nos tests. Pendant l'upload, la VM reste en `SHUTOFF` avec l'état de tâche `image_uploading` et ne peut pas être redémarrée (`Cannot 'start' instance ... while it is in task_state image_uploading`). Attendez que l'image soit à l'état `active` avant de continuer.
+
+:::tip Migration sans coupure
+L'instantané impose une coupure d'environ 40 minutes. Pour migrer sans coupure, sautez l'instantané : créez d'abord la nouvelle VM dans un nouveau projet vGPU dédié, copiez les données par le réseau (voir « Copie par le réseau » ci-dessous) pendant que l'ancienne VM tourne, puis basculez l'accès (section 5).
+:::
 
 :::warning
 Cet instantané sert uniquement de sauvegarde de l'ancienne VM `h100p` : il ne doit pas être démarré avec un gabarit vGPU.
@@ -93,13 +104,17 @@ openstack server create \
 
 Remplacez le gabarit et l'image selon vos besoins. L'image `debian-13-generic-amd64-nvidia-vgpu` existe aussi, mais elle est expérimentale (Debian 13 n'est pas supporté comme invité par NVIDIA vGPU). Utilisez toujours le réseau `default-net` et, si plusieurs images portent le même nom, précisez l'ID avec `--image <IMAGE_ID>`.
 
+:::warning Ne pas utiliser `nvidia-licence-dls`
+Le réseau `nvidia-licence-dls` est le réseau partagé du serveur de licences NVIDIA (DLS) : il est réservé au port de licence des projets vGPU et partagé entre projets. Ne lancez pas votre VM vGPU sur ce réseau (les IP flottantes associées ne fonctionnent pas correctement). Dans un projet vGPU dédié, `default-net` est le réseau privé du projet, relié au routeur `nvidia-licence-router`.
+:::
+
 ## 4. Migrer les données
 
 ### Volume de données dans le même projet
 
 Cette méthode ne concerne que les **volumes de données supplémentaires** créés séparément (par exemple avec `openstack volume create` puis attachés à la VM). Le disque système de l'ancienne VM — éphémère ou créé depuis l'image — n'est pas réutilisable comme disque de démarrage de la VM vGPU : il contient le driver passthrough. Si vous n'avez pas de volume de données distinct, utilisez la copie par le réseau ou l'instantané importé comme volume secondaire ci-dessous.
 
-Rattachez le volume détaché à la nouvelle VM :
+Un volume ne peut être attaché qu'à une seule VM à la fois : détachez-le d'abord de l'ancienne VM (étape 2), puis rattachez-le à la nouvelle :
 
 ``` bash
 openstack server add volume ma-vm-vgpu <volume>
@@ -146,7 +161,7 @@ openstack volume create --image ancienne-vm --size <taille> disque-ancienne-vm
 openstack server add volume ma-vm-vgpu disque-ancienne-vm
 ```
 
-La taille du volume doit être au moins celle de l'image. Dans la nouvelle VM, identifiez le disque et montez-le (de préférence en lecture seule d'abord) pour copier les données :
+La taille du volume doit être au moins celle de l'image (par exemple 50 Go pour un disque système standard de VM `h100p`). Dans la nouvelle VM, identifiez le disque et montez-le (de préférence en lecture seule d'abord) pour copier les données :
 
 ``` bash
 lsblk
@@ -155,7 +170,7 @@ sudo mount -o ro /dev/vdb1 /mnt/ancienne-vm
 sudo umount /mnt/ancienne-vm
 ```
 
-Adaptez le périphérique (`/dev/vdb1`, `/dev/vdc1`, etc.) et le système de fichiers (LVM, etc.) à votre disque. L'instantané contient l'ancien système et le driver passthrough : utilisez-le uniquement comme volume de données, jamais comme disque de démarrage de la VM vGPU. Pensez à supprimer le volume temporaire et l'image importée une fois la migration terminée.
+Sur une image Ubuntu standard, le volume apparaît en `/dev/vdb` avec la partition racine en `/dev/vdb1`. Adaptez le périphérique (`/dev/vdb1`, `/dev/vdc1`, etc.) et le système de fichiers (LVM, etc.) à votre disque. L'instantané contient l'ancien système et le driver passthrough (par exemple `nvidia-620.70.10` dans `/usr/src`) : utilisez-le uniquement comme volume de données, jamais comme disque de démarrage de la VM vGPU. Pensez à supprimer le volume temporaire et l'image importée une fois la migration terminée.
 
 ## 5. Basculer l'accès
 
@@ -188,7 +203,7 @@ ssh utilisateur@<ip-flottante>
 nvidia-smi
 ```
 
-Le nom affiché doit correspondre au profil réservé (par exemple `NVIDIA H100XL-23C`) et la mémoire à celle du profil. Testez ensuite votre charge de travail.
+Le nom affiché doit correspondre au profil réservé (par exemple `NVIDIA H100XL-11C` pour le profil `11c`, avec environ 11 Go soit 11264 MiB de mémoire) et la mémoire à celle du profil. Testez ensuite votre charge de travail.
 
 Une fois la migration validée :
 
@@ -196,4 +211,4 @@ Une fois la migration validée :
 2. libérez l'ancienne IP flottante si elle est dans l'ancien projet ;
 3. libérez la ressource **Nova-Cloud GPU H100** (passthrough) et, si besoin, supprimez l'ancien projet sur le [portail](https://acces.mesonet.fr).
 
-Tant que l'ancienne VM n'est pas supprimée, elle reste un point de retour arrière : en cas de problème, vous pouvez la redémarrer et lui réassocier l'IP flottante.
+Tant que l'ancienne VM n'est pas supprimée, elle reste un point de retour arrière : en cas de problème, vous pouvez la redémarrer et lui réassocier l'IP flottante. Si un instantané a été pris alors que la VM était allumée et que le GPU a disparu de l'invité, un redémarrage de la VM le restaure.

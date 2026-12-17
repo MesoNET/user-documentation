@@ -148,7 +148,7 @@ openstack server create \
 ```
 
 :::note
-Utilisez **toujours** le réseau [**default-net**](/code_form/nova/ressources/reseau#réseau-privé) pour lancer vos instances !
+Utilisez **toujours** le réseau [**default-net**](/code_form/nova/ressources/reseau#réseau-privé) pour lancer vos instances ! N'utilisez pas le réseau `nvidia-licence-dls` : il est réservé au port de licence NVIDIA (DLS) et partagé entre projets.
 :::
 
 ## Vérifier le GPU
