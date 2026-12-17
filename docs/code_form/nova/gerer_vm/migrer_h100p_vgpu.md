@@ -69,7 +69,7 @@ openstack server image create --name backup-h100p-<date> <ancienne-vm>
 L'instantané d'une VM GPU prend du temps : comptez environ **40 minutes pour un disque de 50 Go** lors de nos tests. Pendant l'upload, la VM reste en `SHUTOFF` avec l'état de tâche `image_uploading` et ne peut pas être redémarrée (`Cannot 'start' instance ... while it is in task_state image_uploading`). Attendez que l'image soit à l'état `active` avant de continuer.
 
 :::tip Migration sans coupure
-L'instantané impose une coupure d'environ 40 minutes. Pour migrer sans coupure, sautez l'instantané : créez d'abord la nouvelle VM dans un nouveau projet vGPU dédié, copiez les données par le réseau (voir « Copie par le réseau » ci-dessous) pendant que l'ancienne VM tourne, puis basculez l'accès (section 5).
+L'instantané impose une coupure d'environ 40 minutes. Pour migrer sans coupure, sautez l'instantané : créez d'abord la nouvelle VM dans un nouveau projet vGPU dédié, copiez les données par le réseau ou transférez le volume de données (voir section 4) pendant que l'ancienne VM tourne, puis basculez l'accès (section 5).
 :::
 
 :::warning
@@ -122,7 +122,21 @@ openstack server add volume ma-vm-vgpu <volume>
 
 Montez-le dans la nouvelle VM et vérifiez que les données sont complètes.
 
-### Copie par le réseau (recommandée entre projets)
+### Volume de données dans un autre projet (transfert de volume)
+
+Si la nouvelle VM est dans un autre projet du même cloud, transférez le volume plutôt que de le recréer : dans l'ancien projet, créez une demande de transfert sur le volume détaché, puis acceptez-la dans le nouveau projet avec l'identifiant et la clé renvoyés :
+
+``` bash
+# dans l'ancien projet
+openstack volume transfer request create <volume>
+# dans le nouveau projet
+openstack volume transfer request accept <transfer-id> <auth-key>
+openstack server add volume ma-vm-vgpu <volume>
+```
+
+La commande `create` renvoie l'identifiant du transfert (`id`) et la clé d'authentification (`auth_key`). Le volume doit être à l'état `available` (détaché) et le projet destinataire doit disposer du quota nécessaire, sinon l'acceptation est refusée. Le volume transféré conserve ses données et peut être monté dans la nouvelle VM.
+
+### Copie par le réseau (alternative entre projets)
 
 Si la nouvelle VM est dans un autre projet, copiez les données par SSH/rsync via les IP flottantes. Si la nouvelle VM n'a pas encore d'IP flottante, allouez-en une temporaire dans le nouveau projet :
 
@@ -150,7 +164,18 @@ openstack volume create --image <id-instantane> --size <taille> disque-ancienne-
 openstack server add volume ma-vm-vgpu disque-ancienne-vm
 ```
 
-Si la nouvelle VM est dans un autre projet, téléchargez l'instantané puis importez-le dans le nouveau projet (voir [Instantané de VM](/code_form/nova/gerer_vm/snapshot#migrer-vers-un-autre-projet)) :
+Si la nouvelle VM est dans un autre projet du même cloud, créez le volume dans l'ancien projet puis transférez-le vers le nouveau projet. C'est plus rapide que d'exporter et réimporter l'image (aucun téléchargement du disque) :
+
+``` bash
+# dans l'ancien projet
+openstack volume create --image <id-instantane> --size <taille> disque-ancienne-vm
+openstack volume transfer request create disque-ancienne-vm
+# dans le nouveau projet
+openstack volume transfer request accept <transfer-id> <auth-key>
+openstack server add volume ma-vm-vgpu disque-ancienne-vm
+```
+
+Si le transfert n'est pas possible (par exemple si les projets ne sont pas dans le même cloud), téléchargez l'instantané puis importez-le dans le nouveau projet (voir [Instantané de VM](/code_form/nova/gerer_vm/snapshot#migrer-vers-un-autre-projet)) :
 
 ``` bash
 # dans l'ancien projet
@@ -170,7 +195,7 @@ sudo mount -o ro /dev/vdb1 /mnt/ancienne-vm
 sudo umount /mnt/ancienne-vm
 ```
 
-Sur une image Ubuntu standard, le volume apparaît en `/dev/vdb` avec la partition racine en `/dev/vdb1`. Adaptez le périphérique (`/dev/vdb1`, `/dev/vdc1`, etc.) et le système de fichiers (LVM, etc.) à votre disque. L'instantané contient l'ancien système et le driver passthrough (par exemple `nvidia-620.70.10` dans `/usr/src`) : utilisez-le uniquement comme volume de données, jamais comme disque de démarrage de la VM vGPU. Pensez à supprimer le volume temporaire et l'image importée une fois la migration terminée.
+Sur une image Ubuntu standard, le volume apparaît en `/dev/vdb` avec la partition racine en `/dev/vdb1`. Adaptez le périphérique (`/dev/vdb1`, `/dev/vdc1`, etc.) et le système de fichiers (LVM, etc.) à votre disque. L'instantané contient l'ancien système et le driver passthrough (par exemple `nvidia-620.70.10` dans `/usr/src`) : utilisez-le uniquement comme volume de données, jamais comme disque de démarrage de la VM vGPU. Pensez à supprimer le volume temporaire (et l'image importée le cas échéant) une fois la migration terminée.
 
 ## 5. Basculer l'accès
 
